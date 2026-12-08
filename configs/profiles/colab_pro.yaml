@@ -1,0 +1,11 @@
+# Google Colab Pro (assume a 16 GB GPU such as a V100/T4; A100 is a bonus).
+hardware:
+  vram_gb: 16.0
+  use_amp: true
+  num_workers: 8
+gnn:
+  batch_size_by_distance: {3: 512, 5: 384, 7: 128}
+  grad_accum_steps: 1
+transformer:
+  batch_size_by_distance: {3: 256, 5: 192, 7: 64}
+  grad_accum_steps: 1

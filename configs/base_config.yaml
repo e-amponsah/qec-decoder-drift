@@ -1,0 +1,148 @@
+# base_config.yaml
+# Master configuration for QEC Calibration Drift Benchmark
+# All hyperparameters, noise settings, and experiment parameters live here.
+
+experiment:
+  name: "qec_drift_benchmark"
+  seed: 42
+  device: "cuda"  # "cuda" or "cpu" -- scripts auto-detect and fall back to cpu if unavailable
+
+# ─── Hardware / Memory (target: 4.0 GB VRAM) ───────────────────────────────────
+hardware:
+  vram_gb: 4.0
+  use_amp: true               # torch.amp autocast + GradScaler (CUDA only, no-op on CPU)
+  empty_cache_every_epoch: true
+
+# ─── Loss / Class Weighting ─────────────────────────────────────────────────────
+# Logical error rate = fraction of wrong calls, so the training target is plain
+# (unweighted) BCE with a 0.5 decision point. A class-weighted loss
+# (pos_weight = N_neg/N_pos) makes the decoder call "flip" whenever P(flip)
+# exceeds a few percent and inflates LER; "balanced" enables it for comparison.
+loss:
+  type: "bce"              # "bce" or "focal"
+  focal_gamma: 2.0         # only used when type == "focal"
+  class_weighting: "none"  # "none" (minimum-error, default) or "balanced"
+
+# ─── Training Protocol (GNN, Transformer) ───────────────────────────────────────
+# Same rules for every supervised decoder (src/training/protocol.py).
+training:
+  warmup_steps: 500        # optimizer steps of linear LR warm-up
+  ema_decay: 0.999         # EMA of weights; validation and checkpoints use the EMA weights
+  per_channel_best: true   # Z and X models selected independently (they are separate models)
+  min_epochs_frac: 0.6     # no early stopping before 60% of max_epochs (cosine reaches low LR)
+  eta_min_ratio: 0.01      # final LR = 1% of initial
+  data_source: files       # files (stored training set) | stream (fresh Stim shots each epoch; --stream)
+  stream:
+    shots_per_epoch: 1000000
+    noise: fixed           # fixed (p_train; frozen model) | range (range-trained model; --noise range)
+    range_low: 0.25        # range: p log-uniform in [range_low, range_high] x p_train
+    range_high: 4.0
+    drift_types: []        # range: e.g. [d1_readout, d2_hotspot, d4_gradient, d6_correlated]
+    drift_prob: 0.0        # range: fraction of noise models that also get a random structured drift
+    pool_size: 32          # noise models drawn per epoch
+    mix: 8                 # noise models mixed into each chunk of batches
+    seed: 0
+
+# ─── Noise / Circuit ──────────────────────────────────────────────────────────
+noise:
+  # Noise model for every circuit (data, MWPM, GNN graphs, drift types); set by load_config.
+  #   si1000:  superconducting-inspired (Gidney & Fowler 2021), the main study
+  #   uniform: Stim's generated-circuit noise (available, not used for the reported results)
+  # SI1000 MWPM LER at p=1e-3: d3 1.2%, d5 0.26%, d7 0.043% (below threshold; ~5x suppression per d+2)
+  model: si1000
+  p_train: 0.001          # Baseline physical error rate (training). Secondary study point: 0.002
+  q_train: 0.001          # Baseline measurement error rate (training)
+  code_distances: [3, 5, 7]
+  rounds_multiplier: 3    # syndrome rounds = rounds_multiplier × distance
+
+# ─── Drift Sweep ──────────────────────────────────────────────────────────────
+drift:
+  # Physical error rates at which frozen decoders are evaluated
+  # SI1000 threshold is near p ~ 5e-3,
+  # so the sweep stops at 7x (levels above threshold are reported but not headline).
+  p_eval_values:
+    - 0.0002
+    - 0.0005
+    - 0.001     # = p_train (baseline, should match training performance)
+    - 0.0015
+    - 0.002
+    - 0.003
+    - 0.004
+    - 0.005
+    - 0.007
+  # Measurement error rate tracks physical error rate (1:1 ratio)
+  q_follows_p: true
+
+# ─── Data Generation ──────────────────────────────────────────────────────────
+structured_drift:
+  # Drift types (src/circuits/noise_model.py DRIFT_TYPES).
+  # 'levels' overrides the swept values; other keys go to the builder.
+  # Identity (no-drift) levels: scale/meas_scale/factor/end_scale 1, eta 0.5, strength 0, p_corr 0.
+  d0_global:     {levels: [0.5, 1, 1.5, 2, 3, 5, 7]}   # SI1000 threshold ~5x
+  d1_readout:    {levels: [1, 1.5, 2, 3, 5, 10]}       # SI1000 readout is already 5p
+  d2_hotspot:    {levels: [1, 2, 5, 10, 20, 50], k: 1}
+  d3_bias:       {levels: [0.5, 1, 3, 10, 30, 100]}
+  d4_gradient:   {levels: [0, 0.2, 0.4, 0.6, 0.8, 0.95]}
+  d5_intra_run:  {levels: [1, 2, 3, 5, 7], mode: linear}
+  d6_correlated: {levels: [0, 0.0002, 0.0005, 0.001, 0.002, 0.005], n_pairs: 2}
+
+data:
+  n_train: 1000000        # Training shots per (distance, noise_level)
+  n_val: 100000           # Validation shots
+  n_test: 500000          # Test shots per drift level
+  data_dir: "data/si1000/"
+
+# ─── GNN Decoder ──────────────────────────────────────────────────────────────
+# GATv2Conv (edge-conditioned multi-head attention), so both edge weight
+# (error probability) and edge type (space/time/diagonal/boundary) actually
+# participate in message passing. num_layers=8 so information can propagate
+# across a full distance-7 code. batch_size_by_distance scales the mini-batch
+# down for larger, more expensive graphs to fit a 4GB GPU.
+gnn:
+  hidden_dim: 128
+  num_layers: 8
+  heads: 4
+  dropout: 0.1
+  learning_rate: 0.001
+  batch_size: 128
+  batch_size_by_distance: {3: 128, 5: 96, 7: 32}
+  grad_accum_steps: 4
+  max_epochs: 50
+  patience: 7             # Early stopping patience
+  scheduler: "cosine"
+  prob_feature: raw       # edge-probability feature: raw (original) | logw (ln((1-p)/p)/10)
+  conditioning:           # noise-conditioned GNN (train_all.py --conditioned; tag 'cond')
+    noise: range          # training noise: p log-uniform in [range_low, range_high] x p_train ...
+    range_low: 0.25
+    range_high: 4.0
+    drift_types: [d1_readout, d2_hotspot, d3_bias, d4_gradient]   # ... plus random structured drift
+    drift_prob: 0.7       # (D6 held out: the graph structure cannot express new correlated errors)
+    source: mixed         # edge features per shot: true | estimated (from calib_shots, like adaptive MWPM) | mixed
+    calib_shots: [1000, 10000]
+    n0: 1000              # same prior strength as adaptive MWPM
+
+# ─── Transformer Decoder ──────────────────────────────────────────────────────
+# CoordinatePositionalEncoding is driven by each detector's real (x, y, t)
+# location, so attention can reason about physical distance. batch_size_by_distance scales
+# down for the longer token sequences at larger distances (attention is
+# quadratic in sequence length).
+transformer:
+  pos_encoding: "v2"      # "v2" raw-lattice sinusoids + learned per-detector embedding; "v1" = legacy (position-blind)
+  embed_dim: 128
+  num_heads: 8
+  num_layers: 6
+  ffn_dim: 384
+  dropout: 0.1
+  learning_rate: 0.0003
+  batch_size: 64
+  batch_size_by_distance: {3: 64, 5: 48, 7: 16}
+  grad_accum_steps: 4
+  max_epochs: 50
+  patience: 7
+  scheduler: "cosine"
+
+# ─── Evaluation ───────────────────────────────────────────────────────────────
+evaluation:
+  confidence_level: 0.95  # For Wilson score confidence intervals
+  min_logical_errors: 100 # Minimum logical errors needed for reliable LER estimate
+  results_dir: "results/si1000/"

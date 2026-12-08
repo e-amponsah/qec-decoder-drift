@@ -1,0 +1,15 @@
+# University GPU node (assume >= 40 GB GPU, many CPU cores). Adds d = 9.
+hardware:
+  vram_gb: 40.0
+  use_amp: true
+  num_workers: 32
+noise:
+  code_distances: [3, 5, 7, 9]
+gnn:
+  batch_size_by_distance: {3: 1024, 5: 768, 7: 384, 9: 192}
+  grad_accum_steps: 1
+transformer:
+  batch_size_by_distance: {3: 512, 5: 384, 7: 128, 9: 64}
+  grad_accum_steps: 1
+data:
+  n_test: 2000000

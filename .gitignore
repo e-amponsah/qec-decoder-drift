@@ -1,0 +1,17 @@
+# Generated data and results (regenerate with scripts/)
+/data
+/results
+/logs
+
+# Python build/cache artefacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.ipynb_checkpoints/
+
+# Environments
+.venv/
+.venv*/
+venv/
+.env

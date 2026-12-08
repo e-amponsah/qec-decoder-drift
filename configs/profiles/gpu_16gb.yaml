@@ -1,0 +1,15 @@
+# Single GPU with at least 16 GB (e.g. T4, V100, A100). These are the settings used
+# for the results in the paper. Effective batch sizes (batch x grad_accum) equal the
+# local_4gb profile's, so models trained with either profile are comparable.
+hardware:
+  vram_gb: 16.0
+  use_amp: true
+  num_workers: 4
+gnn:
+  batch_size_by_distance: {3: 512, 5: 384, 7: 128}
+  grad_accum_steps: 1
+transformer:
+  batch_size_by_distance: {3: 256, 5: 192, 7: 64}
+  grad_accum_steps: 1
+data:
+  n_test: 1000000

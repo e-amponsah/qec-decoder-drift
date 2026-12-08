@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+title: "Calibration drift in learned quantum error-correction decoders: benchmark code"
+type: software
+authors:
+  - family-names: Amponsah
+    given-names: Elliot
+    affiliation: "Quantum Computing and Assistive Technologies Lab, Kwame Nkrumah University of Science and Technology"
+version: 0.1.0
+license: Apache-2.0
+keywords:
+  - quantum error correction
+  - surface code
+  - calibration drift
+  - neural decoders
+  - minimum-weight perfect matching

@@ -1,0 +1,6 @@
+# Local development machine: 4 GB GPU (the base config is already tuned for it).
+# Only hardware-dependent values belong in a profile.
+hardware:
+  vram_gb: 4.0
+  use_amp: true
+  num_workers: 2          # CPU workers for Monte Carlo sampling (sinter, later phases)
