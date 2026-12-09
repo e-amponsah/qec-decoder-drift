@@ -146,7 +146,8 @@ def sim_recovery(R):
 
 # ── calibration probe (conditioned GNN with estimated features) ──────────
 def sim_probe(R):
-    files = sorted(glob.glob(os.path.join(R, "si1000", "curves", "calibration_probe", "d3_*_cond*.csv")))
+    files = sorted(f for f in glob.glob(os.path.join(R, "si1000", "curves", "calibration_probe", "d3_*_cond*.csv"))
+                   if not f.endswith("_curve.csv"))       # the calibration-shot curve (probe_curve) has its own keys
     if not files:
         MISSING.append(os.path.join(R, "si1000/curves/calibration_probe/d3_<drift>_cond*.csv (rerun probe with tag in the file name)"))
         return
@@ -194,6 +195,72 @@ def d5_diag(R):
         for ref in ("mwpm", "corr_mwpm"):
             add(f"{root}.gnn_over_{ref}", L["gnn"] / L[ref],
                 f"d=5 GNN{(' (' + tag + ')') if tag else ''} combined LER / {ref} combined LER, same test shots", src, "ler_combined")
+
+
+# ── calibration-shot curve: conditioned GNN vs adaptive MWPM at N = 1e2..1e5 shots ──
+def probe_curve(R):
+    """Conditioned GNN given a noise estimate from N calibration shots vs adaptive MWPM from the same N, at the
+    strongest level of each drift type (files d3_<drift>_cond[_sK]_curve.csv, one per conditioned model).
+    gap closed = (frozen - with N) / (frozen - ceiling); ceiling = the GNN with the true noise (gnn_oracle_feats) for the
+    GNN and oracle MWPM (= 1) for matching. shots90_grid = smallest N in the grid whose seed-mean gap closed is >= 0.9
+    (not interpolated); it is only computed when the decoder's own gap exceeds 0.03."""
+    files = sorted(glob.glob(os.path.join(R, "si1000", "curves", "calibration_probe", "d3_*_cond*_curve.csv")))
+    if not files:
+        MISSING.append(os.path.join(R, "si1000/curves/calibration_probe/d3_<drift>_cond*_curve.csv"))
+        return
+    df = pd.concat([pd.read_csv(f).assign(_src=rel(f, R)) for f in files])
+    for dr, g in df.groupby("drift"):
+        lv = STRONGEST.get(dr)
+        g = g[np.isclose(g.level, lv)]
+        srcs = sorted(g._src.unique())
+        n_models = len(srcs)
+        for (dec, N), t in g.groupby(["decoder", "N"]):
+            add(f"probe_curve_d3.{dr}.{dec}.N{int(N)}.mean", t.ratio_vs_oracle.mean(),
+                f"d=3 {dr} level {lv}: {dec}, N={int(N)} calibration shots, LER / oracle MWPM, mean over {n_models} conditioned models",
+                srcs, f"level={lv}, decoder={dec}, N={int(N)}")
+            if t.ratio_vs_oracle.nunique() > 1:
+                add(f"probe_curve_d3.{dr}.{dec}.N{int(N)}.sd", t.ratio_vs_oracle.std(ddof=1),
+                    f"same, sample standard deviation over {n_models} models", srcs, f"level={lv}, decoder={dec}, N={int(N)}")
+        m = g.groupby(["decoder", "N"]).ratio_vs_oracle.mean()
+        grid = sorted(int(N) for N in g[g.decoder == "gnn_adaptive"].N.unique())
+        for who, adaptive, frozen, ceil in (("gnn", "gnn_adaptive", m[("gnn_frozen", 0)], m[("gnn_oracle_feats", 0)]),
+                                            ("mwpm", "mwpm_adaptive", m[("mwpm_frozen", 0)], 1.0)):
+            gap = frozen - ceil
+            add(f"probe_curve_d3.{dr}.{who}_gap", gap, f"d=3 {dr} level {lv}: {who} LER/oracle-MWPM with no new data minus "
+                f"its ceiling ({'GNN with the true noise' if who == 'gnn' else 'oracle MWPM = 1'}), seed means", srcs, "")
+            if gap <= 0.03:
+                continue
+            closed = {N: (frozen - m[(adaptive, N)]) / gap for N in grid}
+            for N, c in closed.items():
+                add(f"probe_curve_d3.{dr}.{who}_closed.N{N}", c, f"d=3 {dr} level {lv}: fraction of the {who} gap closed "
+                    f"with N={N} calibration shots, seed means", srcs, "(frozen - adaptive_N) / (frozen - ceiling)")
+            hit = [N for N in grid if closed[N] >= 0.9]
+            add(f"probe_curve_d3.{dr}.{who}_shots90_grid", hit[0] if hit else np.nan, f"d=3 {dr} level {lv}: smallest N in "
+                f"{grid} with >= 90% of the {who} gap closed (NaN: not reached)", srcs, "grid value, not interpolated")
+
+
+# ── d=5 drift sweep of the d=5 GNN (tag long) ──────────────────────────────────
+def sim_d5(R, tag="long"):
+    files = sorted(glob.glob(os.path.join(R, "si1000", "curves", "structured", f"d5_*_{tag}.csv")))
+    if not files:
+        MISSING.append(os.path.join(R, f"si1000/curves/structured/d5_<drift>_{tag}.csv"))
+        return
+    df = pd.concat([pd.read_csv(f).assign(_src=rel(f, R)) for f in files])
+    srcs = sorted(df._src.unique())
+    p = df.pivot_table(index=["drift", "level"], columns="decoder", values="ratio_vs_oracle", observed=True)
+    for dr, lv_max in STRONGEST.items():
+        for lab, lv in (("max", lv_max), ("none", IDENTITY[dr])):
+            g = df[(df.drift == dr) & np.isclose(df.level, lv)].set_index("decoder")
+            for dec, name in (("mwpm", "frozen_mwpm"), ("gnn", f"gnn_{tag}")):
+                if dec in g.index:
+                    add(f"sim_d5.{dr}.{lab}.{name}.vs_oracle", g.loc[dec, "ratio_vs_oracle"],
+                        f"d=5 {dr} level {lv}: {name} LER / oracle MWPM ({int(g.loc[dec, 'n_shots'])} test shots per basis)",
+                        g.loc[dec, "_src"], f"drift={dr}, level={lv}, decoder={dec}")
+    q = p[["gnn", "mwpm"]].dropna()
+    add(f"sim_d5.gnn_{tag}_beats_frozen_mwpm.count", (q.gnn < q.mwpm).sum(), f"d=5 drift/level points where the GNN ({tag}) "
+        "has lower LER than frozen MWPM", srcs, "all drift types and levels")
+    add(f"sim_d5.gnn_{tag}_beats_frozen_mwpm.total", len(q), "d=5 drift/level points compared", srcs, "all")
+    add(f"sim_d5.gnn_{tag}_below_oracle.count", (q.gnn < 1.0).sum(), f"d=5 points where the GNN ({tag}) beats oracle MWPM", srcs, "all")
 
 
 # ── hardware ──────────────────────────────────────────────────────────────
@@ -351,7 +418,7 @@ def main():
     args = ap.parse_args()
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
     R = args.results
-    for fn in (sim_seeds, sim_recovery, sim_probe, d5_diag, hardware, hw_gnn, hw_paired, hw_noise_scale):
+    for fn in (sim_seeds, sim_recovery, sim_probe, probe_curve, d5_diag, sim_d5, hardware, hw_gnn, hw_paired, hw_noise_scale):
         try:
             fn(R)
         except Exception as e:  # keep going; report which section failed
