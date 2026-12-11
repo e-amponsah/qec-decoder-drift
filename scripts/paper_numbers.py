@@ -239,28 +239,39 @@ def probe_curve(R):
                 f"{grid} with >= 90% of the {who} gap closed (NaN: not reached)", srcs, "grid value, not interpolated")
 
 
-# ── d=5 drift sweep of the d=5 GNN (tag long) ──────────────────────────────────
-def sim_d5(R, tag="long"):
-    files = sorted(glob.glob(os.path.join(R, "si1000", "curves", "structured", f"d5_*_{tag}.csv")))
-    if not files:
-        MISSING.append(os.path.join(R, f"si1000/curves/structured/d5_<drift>_{tag}.csv"))
-        return
-    df = pd.concat([pd.read_csv(f).assign(_src=rel(f, R)) for f in files])
-    srcs = sorted(df._src.unique())
-    p = df.pivot_table(index=["drift", "level"], columns="decoder", values="ratio_vs_oracle", observed=True)
-    for dr, lv_max in STRONGEST.items():
-        for lab, lv in (("max", lv_max), ("none", IDENTITY[dr])):
-            g = df[(df.drift == dr) & np.isclose(df.level, lv)].set_index("decoder")
-            for dec, name in (("mwpm", "frozen_mwpm"), ("gnn", f"gnn_{tag}")):
-                if dec in g.index:
-                    add(f"sim_d5.{dr}.{lab}.{name}.vs_oracle", g.loc[dec, "ratio_vs_oracle"],
-                        f"d=5 {dr} level {lv}: {name} LER / oracle MWPM ({int(g.loc[dec, 'n_shots'])} test shots per basis)",
-                        g.loc[dec, "_src"], f"drift={dr}, level={lv}, decoder={dec}")
-    q = p[["gnn", "mwpm"]].dropna()
-    add(f"sim_d5.gnn_{tag}_beats_frozen_mwpm.count", (q.gnn < q.mwpm).sum(), f"d=5 drift/level points where the GNN ({tag}) "
-        "has lower LER than frozen MWPM", srcs, "all drift types and levels")
-    add(f"sim_d5.gnn_{tag}_beats_frozen_mwpm.total", len(q), "d=5 drift/level points compared", srcs, "all")
-    add(f"sim_d5.gnn_{tag}_below_oracle.count", (q.gnn < 1.0).sum(), f"d=5 points where the GNN ({tag}) beats oracle MWPM", srcs, "all")
+# ── d=5 drift sweeps of the d=5 GNNs ──────────────────────────────────────────
+D5_TAGS = ("long", "range_long", "cond_long", "cond_long_oraclefeats")   # files d5_<drift>_<tag>.csv
+
+
+def sim_d5(R):
+    """d=5 structured-drift sweeps, one file per drift type and model tag, read by exact file name (so that one tag
+    never picks up another's files). Frozen MWPM comes from the first tag present; it is identical across tags
+    because every sweep scores the same test shots."""
+    have_frozen = False
+    for tag in D5_TAGS:
+        files = {dr: os.path.join(R, "si1000", "curves", "structured", f"d5_{dr}_{tag}.csv") for dr in STRONGEST}
+        files = {dr: f for dr, f in files.items() if os.path.exists(f)}
+        if not files:
+            continue
+        df = pd.concat([pd.read_csv(f).assign(_src=rel(f, R)) for f in files.values()])
+        srcs = sorted(df._src.unique())
+        name = f"gnn_{tag}"
+        for dr, lv_max in STRONGEST.items():
+            for lab, lv in (("max", lv_max), ("none", IDENTITY[dr])):
+                g = df[(df.drift == dr) & np.isclose(df.level, lv)].set_index("decoder")
+                pairs = [("gnn", name)] + ([] if have_frozen else [("mwpm", "frozen_mwpm")])
+                for dec, nm in pairs:
+                    if dec in g.index:
+                        r = g.loc[dec]
+                        add(f"sim_d5.{dr}.{lab}.{nm}.vs_oracle", r["ratio_vs_oracle"],
+                            f"d=5 {dr} level {lv}: {nm} LER / oracle MWPM ({int(r['n_shots'])} test shots per basis)",
+                            r["_src"], f"drift={dr}, level={lv}, decoder={dec}")
+        have_frozen = True
+        q = df.pivot_table(index=["drift", "level"], columns="decoder", values="ratio_vs_oracle", observed=True)[["gnn", "mwpm"]].dropna()
+        add(f"sim_d5.{name}_beats_frozen_mwpm.count", (q.gnn < q.mwpm).sum(), f"d=5 drift/level points where the GNN ({tag}) "
+            "has lower LER than frozen MWPM", srcs, "all drift types and levels")
+        add(f"sim_d5.{name}_beats_frozen_mwpm.total", len(q), "d=5 drift/level points compared", srcs, "all")
+        add(f"sim_d5.{name}_below_oracle.count", (q.gnn < 1.0).sum(), f"d=5 points where the GNN ({tag}) beats oracle MWPM", srcs, "all")
 
 
 # ── hardware ──────────────────────────────────────────────────────────────
