@@ -272,6 +272,26 @@ def sim_d5(R):
             "has lower LER than frozen MWPM", srcs, "all drift types and levels")
         add(f"sim_d5.{name}_beats_frozen_mwpm.total", len(q), "d=5 drift/level points compared", srcs, "all")
         add(f"sim_d5.{name}_below_oracle.count", (q.gnn < 1.0).sum(), f"d=5 points where the GNN ({tag}) beats oracle MWPM", srcs, "all")
+        # points where the GNN does not beat frozen MWPM, and whether the two 95% intervals (Wilson, combined LER,
+        # from the sweep file) are separated there; separated intervals are a conservative test on the same shots
+        c = df.pivot_table(index=["drift", "level"], columns="decoder",
+                           values=["ler_combined", "ci_lower_combined", "ci_upper_combined"], observed=True).dropna()
+        lose = c[("ler_combined", "gnn")] >= c[("ler_combined", "mwpm")]
+        sep = lose & (c[("ci_lower_combined", "gnn")] > c[("ci_upper_combined", "mwpm")])
+        for (dr, lv) in c.index[lose]:
+            add(f"sim_d5.{name}_not_beating_frozen.{dr}.{lv:g}", q.loc[(dr, lv), "gnn"] / q.loc[(dr, lv), "mwpm"],
+                f"d=5 {dr} level {lv:g}: GNN ({tag}) LER / frozen MWPM LER (a point where the GNN does not beat frozen "
+                "MWPM)", srcs, "ler_gnn >= ler_frozen_mwpm")
+            add(f"sim_d5.{name}_not_beating_frozen.{dr}.{lv:g}.ci_separated", bool(sep.loc[(dr, lv)]),
+                f"d=5 {dr} level {lv:g}: 1 if the GNN ({tag}) and frozen-MWPM 95% intervals do not overlap",
+                srcs, "ci_lower_gnn > ci_upper_frozen_mwpm")
+        add(f"sim_d5.{name}_loses_ci_separated.count", sep.sum(), f"d=5 points where the GNN ({tag}) has higher LER "
+            "than frozen MWPM and the 95% intervals do not overlap", srcs, "all drift types and levels")
+        none = [r for dr in STRONGEST for r in [q.gnn.get((dr, IDENTITY[dr]))] if r is not None]
+        add(f"sim_d5.{name}_none.vs_oracle_min", min(none), f"d=5 no-drift level: smallest GNN ({tag}) LER / oracle "
+            "MWPM over the seven test sets", srcs, "identity level of each drift type")
+        add(f"sim_d5.{name}_none.vs_oracle_max", max(none), f"d=5 no-drift level: largest GNN ({tag}) LER / oracle "
+            "MWPM over the seven test sets", srcs, "identity level of each drift type")
 
 
 # ── hardware ──────────────────────────────────────────────────────────────
