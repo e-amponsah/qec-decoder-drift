@@ -6,6 +6,7 @@ Draws the paper's figures from the result files only (same inputs as scripts/pap
 
   fig1_drift_taxonomy.png          <- src/circuits/noise_model.py (drift builders), si1000/curves/recovery/d{3,5}_recovery_cost.csv
   fig2_sim_drift_types.png         <- si1000/curves/structured/d3_seeds_summary.csv
+  fig2_d5_sim_drift_types.png      <- si1000/curves/structured/d5_<drift>_{long,range_long,cond_long_oraclefeats}.csv
   fig3_sim_recovery.png            <- si1000/curves/recovery/d{3,5}_<drift>.csv, d{3,5}_recovery_cost.csv
   fig4_calibration_information.png <- si1000/curves/structured/d3_seeds_summary.csv,
                                       si1000/curves/recovery/d3_<drift>.csv,
@@ -83,6 +84,48 @@ def fig2(R, out):
     axes[7].axis("off")
     ks = ("frozen_mwpm", "fixed", "range", "cond_oraclefeats")
     h = [Line2D([], [], color=C[k], marker="o", ms=3, lw=1.6 if k == "range" else 1.1) for k in ks]
+    h += [Line2D([], [], color="0.3", lw=0.6, ls=(0, (3, 2))), Patch(color="0.88")]
+    axes[7].legend(h, [NAMES[k] for k in ks] + ["MWPM with true noise", "Hardware drift event\n(Willow, samples 17-19)"],
+                   loc="center left", handlelength=1.8, borderaxespad=0)
+    for ax, l in zip(axes[:7], "abcdefg"):
+        letter(ax, l)
+    fig.tight_layout(w_pad=0.6, h_pad=0.9)
+    fig.savefig(out); plt.close(fig)
+
+
+def fig2_d5(R, out):
+    """Fig. 2 at distance 5: frozen MWPM and the d=5 GNN variants against drift size, LER / oracle MWPM.
+    One training run per model, so no seed error bars; every point uses 10^6 test shots per basis."""
+    base = os.path.join(R, "si1000/curves/structured")
+    C = {"frozen_mwpm": "#6E6E6E", "long": "#56B4E9", "range_long": "#D55E00", "cond_long_oraclefeats": "#009E73"}
+    NAMES = {"frozen_mwpm": "MWPM, frozen", "long": "GNN, single noise level (1 run)",
+             "range_long": "GNN, noise-range training (1 run)", "cond_long_oraclefeats": "GNN, conditioned on true noise (1 run)"}
+    T = {"d0_global": "Global scaling", "d1_readout": "Readout", "d2_hotspot": "Hotspot qubit", "d3_bias": "Z bias",
+         "d4_gradient": "Spatial gradient", "d5_intra_run": "Within-run ramp", "d6_correlated": "Correlated pairs"}
+    fig, axes = plt.subplots(2, 4, figsize=(7.2, 4.0), sharey=True)
+    axes = axes.ravel()
+    for ax, dr in zip(axes, T):
+        ax.axhline(1.0, color="0.3", lw=0.6, ls=(0, (3, 2)))
+        for tag in ("long", "cond_long_oraclefeats", "range_long"):
+            d = pd.read_csv(os.path.join(base, f"d5_{dr}_{tag}.csv"))
+            if dr == "d0_global":
+                d = d[d.level >= 1.0]
+            series = [("gnn", tag)] + ([("mwpm", "frozen_mwpm")] if tag == "long" else [])
+            for dec, m in series:
+                s = d[d.decoder == dec].sort_values("level")
+                ax.plot(s.weight_shift, s.ratio_vs_oracle, "-o", color=C[m], ms=2.8,
+                        lw=1.6 if m == "range_long" else 1.1, zorder=3 if m == "range_long" else 2)
+        ax.set_title(T[dr]); ax.margins(x=0.05)
+        x0, x1 = ax.get_xlim()
+        if x1 > HW_EVENT_SHIFT[0]:
+            ax.axvspan(HW_EVENT_SHIFT[0], min(HW_EVENT_SHIFT[1], x1), color="0.88", lw=0, zorder=0)
+        ax.set_xlim(x0, x1)
+    for ax in axes[[0, 4]]:
+        ax.set_ylabel("LER / oracle MWPM")
+    fig.supxlabel("Matching-weight shift", fontsize=9, y=0.01)
+    axes[7].axis("off")
+    ks = ("frozen_mwpm", "long", "range_long", "cond_long_oraclefeats")
+    h = [Line2D([], [], color=C[k], marker="o", ms=3, lw=1.6 if k == "range_long" else 1.1) for k in ks]
     h += [Line2D([], [], color="0.3", lw=0.6, ls=(0, (3, 2))), Patch(color="0.88")]
     axes[7].legend(h, [NAMES[k] for k in ks] + ["MWPM with true noise", "Hardware drift event\n(Willow, samples 17-19)"],
                    loc="center left", handlelength=1.8, borderaxespad=0)
@@ -497,7 +540,8 @@ def fig4(R, out, N_adapt=10000, n0=1000.0):
     fig.savefig(out); plt.close(fig)
 
 
-FIGS = {"fig1": ("fig1_drift_taxonomy.png", fig1), "fig2":("fig2_sim_drift_types.png", fig2), "fig3": ("fig3_sim_recovery.png", fig3),
+FIGS = {"fig1": ("fig1_drift_taxonomy.png", fig1), "fig2":("fig2_sim_drift_types.png", fig2), "fig2_d5": ("fig2_d5_sim_drift_types.png", fig2_d5),
+        "fig3": ("fig3_sim_recovery.png", fig3),
         "fig4": ("fig4_calibration_information.png", fig4), "fig5": ("fig5_hardware_drift.png", fig5),
         "fig6": ("fig6_hardware_recovery.png", fig6), "fig7": ("fig7_hardware_decoder_ranking.png", fig7),
         "fig8": ("fig8_hardware_gnn_finetune.png", fig8), "figS1": ("figS1_transformer_check.png", figS1)}
