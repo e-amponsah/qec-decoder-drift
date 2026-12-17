@@ -6,7 +6,7 @@ Draws the paper's figures from the result files only (same inputs as scripts/pap
 
   fig1_drift_taxonomy.png          <- src/circuits/noise_model.py (drift builders), si1000/curves/recovery/d{3,5}_recovery_cost.csv
   fig2_sim_drift_types.png         <- si1000/curves/structured/d3_seeds_summary.csv
-  fig2_d5_sim_drift_types.png      <- si1000/curves/structured/d5_<drift>_{long,range_long,cond_long_oraclefeats}.csv
+  figS2_d5_drift_types.png         <- si1000/curves/structured/d5_<drift>_{long,range_long,cond_long_oraclefeats}.csv
   fig3_sim_recovery.png            <- si1000/curves/recovery/d{3,5}_<drift>.csv, d{3,5}_recovery_cost.csv
   fig4_calibration_information.png <- si1000/curves/structured/d3_seeds_summary.csv,
                                       si1000/curves/recovery/d3_<drift>.csv,
@@ -93,8 +93,8 @@ def fig2(R, out):
     fig.savefig(out); plt.close(fig)
 
 
-def fig2_d5(R, out):
-    """Fig. 2 at distance 5: frozen MWPM and the d=5 GNN variants against drift size, LER / oracle MWPM.
+def figS2(R, out):
+    """Fig. S2, Fig. 2 at distance 5: frozen MWPM and the d=5 GNN variants against drift size, LER / oracle MWPM.
     One training run per model, so no seed error bars; every point uses 10^6 test shots per basis."""
     base = os.path.join(R, "si1000/curves/structured")
     C = {"frozen_mwpm": "#6E6E6E", "long": "#56B4E9", "range_long": "#D55E00", "cond_long_oraclefeats": "#009E73"}
@@ -540,7 +540,7 @@ def fig4(R, out, N_adapt=10000, n0=1000.0):
     fig.savefig(out); plt.close(fig)
 
 
-FIGS = {"fig1": ("fig1_drift_taxonomy.png", fig1), "fig2":("fig2_sim_drift_types.png", fig2), "fig2_d5": ("fig2_d5_sim_drift_types.png", fig2_d5),
+FIGS = {"fig1": ("fig1_drift_taxonomy.png", fig1), "fig2":("fig2_sim_drift_types.png", fig2), "figS2": ("figS2_d5_drift_types.png", figS2),
         "fig3": ("fig3_sim_recovery.png", fig3),
         "fig4": ("fig4_calibration_information.png", fig4), "fig5": ("fig5_hardware_drift.png", fig5),
         "fig6": ("fig6_hardware_recovery.png", fig6), "fig7": ("fig7_hardware_decoder_ranking.png", fig7),
