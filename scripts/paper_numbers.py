@@ -390,6 +390,48 @@ def hardware(R):
             add(f"hw_recovery.n0_{int(n0)}.{patch}.worst_vs_frozen_small_N", t.worst_small.max(), f"Willow {patch}, n0={n0:g}: worst LER relative to the frozen decoder with 100-3000 shots (>1 = recalibration hurt)", src, "LER(N)/LER(0)")
 
 
+# ── drift alarm: does the weight shift (no extra shots) track the drift penalty? ──
+def hw_alarm(R, n_perm=20000, ks=(1.5, 2.0, 3.0)):
+    """Willow set 1, samples 06-20 against the calibration of sample_05. Penalty = eps[MWPM calibrated once on
+    sample_05] / eps[MWPM recalibrated on the sample]; signal = weight shift of the sample's estimated edge probabilities
+    relative to sample_05 (mean over bases and round counts). Spearman rank correlation with a one-sided permutation
+    p-value (fixed seed). Alarm rule: recalibrate when the shift exceeds k x the estimation-noise floor; for each k we
+    report how many samples it flags and how much of the total excess penalty (sum of max(penalty - 1, 0)) they hold.
+    The k values are round multiples of the floor chosen after seeing the data, so the rule is descriptive."""
+    H = os.path.join(R, "hardware")
+    f, fs = os.path.join(H, "willow_set1_v2.csv"), os.path.join(H, "willow_set1_v2_shift.csv")
+    if not (need(f) and need(fs)):
+        return
+    e = hw_eps(pd.read_csv(f))
+    sh = pd.read_csv(fs).groupby(["patch", "group"])[["weight_shift", "weight_shift_floor"]].mean()
+    src = [rel(f, R), rel(fs, R)]
+    rank = lambda x: pd.Series(x).rank().values
+    rng = np.random.default_rng(0)
+    for patch in sorted(set(e.index.get_level_values(0)) & set(sh.index.get_level_values(0))):
+        E, Z = e.loc[patch], sh.loc[patch]
+        ref = Z.index[Z.weight_shift == 0]
+        Z = Z.drop(ref).join(pd.DataFrame({"pen": E.adaptive_frozen / E.adaptive_recal,
+                                           "pen_corr": E.adaptive_corr_frozen / E.adaptive_corr_recal})).dropna()
+        for col, who in (("pen", "mwpm"), ("pen_corr", "corr_mwpm")):
+            rx, ry = rank(Z.weight_shift), rank(Z[col])
+            rho = np.corrcoef(rx, ry)[0, 1]
+            perm = np.array([np.corrcoef(rx, rng.permutation(ry))[0, 1] for _ in range(n_perm)])
+            add(f"hw_alarm.{patch}.{who}.spearman", rho, f"Willow {patch}: Spearman rank correlation between weight shift "
+                f"and the drift penalty of {who} (eps frozen / eps recalibrated), {len(Z)} samples", src, "samples 06-20 vs sample_05")
+            add(f"hw_alarm.{patch}.{who}.spearman_p", (perm >= rho).mean(), f"same, one-sided permutation p-value "
+                f"({n_perm} permutations, seed 0)", src, "samples 06-20 vs sample_05")
+        excess = (Z.pen - 1).clip(lower=0)
+        for k in ks:
+            flag = Z.weight_shift > k * Z.weight_shift_floor
+            kk = f"k{k:g}".replace(".", "p")
+            add(f"hw_alarm.{patch}.{kk}.n_flagged", flag.sum(), f"Willow {patch}: samples whose weight shift exceeds {k:g} x "
+                f"the estimation-noise floor (of {len(Z)})", src, "alarm rule")
+            add(f"hw_alarm.{patch}.{kk}.excess_captured", excess[flag].sum() / excess.sum(), f"Willow {patch}, alarm at "
+                f"{k:g} x floor: fraction of the total excess MWPM drift penalty in flagged samples", src, "sum max(pen-1,0)")
+            add(f"hw_alarm.{patch}.{kk}.max_missed_penalty", Z.pen[~flag].max() if (~flag).any() else np.nan,
+                f"Willow {patch}, alarm at {k:g} x floor: largest MWPM drift penalty among unflagged samples", src, "eps ratio")
+
+
 # ── learned decoder fine-tuned on hardware ───────────────────────────────
 def hw_gnn(R):
     H = os.path.join(R, "hardware")
@@ -469,7 +511,7 @@ def main():
     args = ap.parse_args()
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
     R = args.results
-    for fn in (sim_seeds, sim_recovery, sim_probe, probe_curve, d5_diag, sim_d5, hardware, hw_gnn, hw_paired, hw_noise_scale):
+    for fn in (sim_seeds, sim_recovery, sim_probe, probe_curve, d5_diag, sim_d5, hardware, hw_alarm, hw_gnn, hw_paired, hw_noise_scale):
         try:
             fn(R)
         except Exception as e:  # keep going; report which section failed
