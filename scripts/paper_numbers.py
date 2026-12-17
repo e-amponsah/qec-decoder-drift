@@ -32,6 +32,15 @@ STRONGEST = {"d0_global": 7.0, "d1_readout": 10.0, "d2_hotspot": 50.0, "d3_bias"
 IDENTITY = {"d0_global": 1.0, "d1_readout": 1.0, "d2_hotspot": 1.0, "d3_bias": 0.5,
             "d4_gradient": 0.0, "d5_intra_run": 1.0, "d6_correlated": 0.0}
 EVENT = ["sample_17", "sample_18", "sample_19"]
+# Device-time conversion: Willow's error-correction cycle is 1.1 us (Google Quantum AI, "Quantum error correction below
+# the surface code threshold", arXiv:2408.13687). Time = shots x rounds x cycle counts syndrome cycles only (no reset,
+# readout overhead between shots or decoding), so every *_time*_s key is a lower bound on device time.
+CYCLE_S = 1.1e-6
+
+
+def sim_rounds(d):
+    """Syndrome rounds per simulated shot: 3d (src/circuits/noise_model.py, build_noisy_circuit default)."""
+    return 3 * d
 
 
 def add(key, value, desc, source, filt):
@@ -133,6 +142,10 @@ def sim_recovery(R):
             if len(s):
                 add(f"sim_recovery.d{d}.{dr}.n0_{int(n0)}.shots90_min", s.min(), f"d={d} {dr}, n0={n0:g}: fewest shots to close 90% of the frozen-oracle gap (over levels)", src, f"drift={dr}, n0={n0:g}, levels with a finite value")
                 add(f"sim_recovery.d{d}.{dr}.n0_{int(n0)}.shots90_max", s.max(), f"d={d} {dr}, n0={n0:g}: most shots (over levels)", src, f"drift={dr}, n0={n0:g}")
+                for b, v in (("min", s.min()), ("max", s.max())):
+                    add(f"sim_recovery.d{d}.{dr}.n0_{int(n0)}.time90_{b}_s", v * sim_rounds(d) * CYCLE_S,
+                        f"d={d} {dr}, n0={n0:g}: shots90_{b} as Willow device time, shots x {sim_rounds(d)} rounds x "
+                        "1.1 us (syndrome cycles only: a lower bound)", src, f"drift={dr}, n0={n0:g}")
             add(f"sim_recovery.d{d}.{dr}.n0_{int(n0)}.levels_needing_recal", g.needs_recalibration.astype(bool).sum(),
                 f"d={d} {dr}, n0={n0:g}: levels whose frozen-to-ceiling gap needs recalibration", src, f"drift={dr}, n0={n0:g}")
             need_g = g[g.needs_recalibration.astype(bool)]
@@ -237,6 +250,9 @@ def probe_curve(R):
             hit = [N for N in grid if closed[N] >= 0.9]
             add(f"probe_curve_d3.{dr}.{who}_shots90_grid", hit[0] if hit else np.nan, f"d=3 {dr} level {lv}: smallest N in "
                 f"{grid} with >= 90% of the {who} gap closed (NaN: not reached)", srcs, "grid value, not interpolated")
+            add(f"probe_curve_d3.{dr}.{who}_time90_grid_s", hit[0] * sim_rounds(3) * CYCLE_S if hit else np.nan,
+                f"d=3 {dr} level {lv}: {who}_shots90_grid as Willow device time, shots x {sim_rounds(3)} rounds x 1.1 us "
+                "(syndrome cycles only: a lower bound)", srcs, "grid value, not interpolated")
 
 
 # ── d=5 drift sweeps of the d=5 GNNs ──────────────────────────────────────────
@@ -361,12 +377,16 @@ def hardware(R):
             t = t.sort_values("n_cal"); fr, fu = t.ler.iloc[0], t.ler.iloc[-1]
             nt = df.shots_test.iloc[0]
             sig = (fr - fu) / np.sqrt(2 * fu * (1 - fu) / nt)
-            out.append(dict(patch=k[1], s90=shots_to_close(t.n_cal.values, t.ler.values) if sig >= 2 else np.nan,
+            out.append(dict(patch=k[1], rounds=k[3], s90=shots_to_close(t.n_cal.values, t.ler.values) if sig >= 2 else np.nan,
                             worst_small=(t[(t.n_cal > 0) & (t.n_cal <= 3000)].ler / fr).max()))
         o = pd.DataFrame(out)
         for patch, t in o.groupby("patch"):
             add(f"hw_recovery.n0_{int(n0)}.{patch}.shots90_min", t.s90.min(), f"Willow {patch}, samples 17-19, n0={n0:g}: fewest shots to close 90% of the gap (gaps >= 2 s.e.)", src, "mean over reps")
             add(f"hw_recovery.n0_{int(n0)}.{patch}.shots90_max", t.s90.max(), f"same, most shots", src, "mean over reps")
+            tt = t.s90 * t.rounds * CYCLE_S
+            add(f"hw_recovery.n0_{int(n0)}.{patch}.time90_min_s", tt.min(), f"Willow {patch}, n0={n0:g}: shots to close 90% "
+                "as device time, shots x rounds of that experiment x 1.1 us (syndrome cycles only: a lower bound)", src, "min over experiments")
+            add(f"hw_recovery.n0_{int(n0)}.{patch}.time90_max_s", tt.max(), "same, largest", src, "max over experiments")
             add(f"hw_recovery.n0_{int(n0)}.{patch}.worst_vs_frozen_small_N", t.worst_small.max(), f"Willow {patch}, n0={n0:g}: worst LER relative to the frozen decoder with 100-3000 shots (>1 = recalibration hurt)", src, "LER(N)/LER(0)")
 
 
