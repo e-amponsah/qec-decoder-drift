@@ -519,7 +519,8 @@ def fig4(R, out, N_adapt=10000, n0=1000.0):
             ax.errorbar(s["shift"], s.vs_oracle_mean, yerr=s.vs_oracle_sd.fillna(0), fmt=MODEL_M[m], ls=ls, color=c,
                         ms=2.5, lw=1.2, elinewidth=0.7, capsize=1.3)
         files = sorted(f for f in (os.listdir(P) if os.path.isdir(P) else [])
-                       if f.startswith(f"d3_{dr}_cond") and f.endswith(".csv"))
+                       if f.startswith(f"d3_{dr}_cond") and f.endswith(".csv")
+                       and not f.endswith("_curve.csv"))
         if files:
             pr = pd.concat([pd.read_csv(os.path.join(P, f)).assign(src=f) for f in files])
             pr = pr[(pr.decoder == "gnn_adaptive") & (pr.N == pr.N.max())]

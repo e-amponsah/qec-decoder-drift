@@ -256,7 +256,8 @@ def probe_curve(R):
 
 
 # ── d=5 drift sweeps of the d=5 GNNs ──────────────────────────────────────────
-D5_TAGS = ("long", "range_long", "cond_long", "cond_long_oraclefeats")   # files d5_<drift>_<tag>.csv
+D5_TAGS = ("long", "range_long", "cond_long", "cond_long_oraclefeats", "range_long_s1", "range_long_s2", "range8_long")
+D5_RANGE_SEEDS = ("range_long", "range_long_s1", "range_long_s2")   # independent training runs of the noise-range GNN   # files d5_<drift>_<tag>.csv
 
 
 def sim_d5(R):
@@ -308,6 +309,41 @@ def sim_d5(R):
             "MWPM over the seven test sets", srcs, "identity level of each drift type")
         add(f"sim_d5.{name}_none.vs_oracle_max", max(none), f"d=5 no-drift level: largest GNN ({tag}) LER / oracle "
             "MWPM over the seven test sets", srcs, "identity level of each drift type")
+    sim_d5_range_seeds(R)
+
+
+def sim_d5_range_seeds(R):
+    """Spread over the independent training runs of the d=5 noise-range GNN (D5_RANGE_SEEDS): how many drift points
+    each run wins against frozen MWPM, how many clear losses it has, and its strongest-level ratio per drift type."""
+    runs = {}
+    for tag in D5_RANGE_SEEDS:
+        files = [os.path.join(R, "si1000", "curves", "structured", f"d5_{dr}_{tag}.csv") for dr in STRONGEST]
+        if all(os.path.exists(f) for f in files):
+            runs[tag] = (pd.concat([pd.read_csv(f) for f in files]), [rel(f, R) for f in files])
+    if len(runs) < 2:
+        return
+    srcs = sorted(s for _, ss in runs.values() for s in ss)
+    wins, clear, strong = [], [], {dr: [] for dr in STRONGEST}
+    for tag, (df, _) in runs.items():
+        q = df.pivot_table(index=["drift", "level"], columns="decoder", values="ratio_vs_oracle", observed=True)[["gnn", "mwpm"]].dropna()
+        wins.append((q.gnn < q.mwpm).sum())
+        c = df.pivot_table(index=["drift", "level"], columns="decoder",
+                           values=["ler_combined", "ci_lower_combined", "ci_upper_combined"], observed=True).dropna()
+        clear.append(((c[("ler_combined", "gnn")] >= c[("ler_combined", "mwpm")])
+                      & (c[("ci_lower_combined", "gnn")] > c[("ci_upper_combined", "mwpm")])).sum())
+        for dr, lv in STRONGEST.items():
+            strong[dr].append(q.gnn.get((dr, lv), np.nan))
+    n = len(runs)
+    add("sim_d5.range_seeds.n_runs", n, "d=5 noise-range GNN: independent training runs with all seven sweeps", srcs, ",".join(runs))
+    for lab, v in (("beats_frozen_mwpm", wins), ("loses_ci_separated", clear)):
+        for st, f in (("mean", np.mean), ("min", np.min), ("max", np.max)):
+            add(f"sim_d5.range_seeds.{lab}.{st}", f(v), f"d=5 noise-range GNN over {n} training runs: {st} of the "
+                f"per-run count ({lab}, of 42 drift points)", srcs, "all drift types and levels")
+    for dr, v in strong.items():
+        add(f"sim_d5.range_seeds.{dr}.max.vs_oracle_mean", np.nanmean(v), f"d=5 {dr} strongest level: noise-range GNN "
+            f"LER / oracle MWPM, mean over {n} training runs", srcs, f"level={STRONGEST[dr]}")
+        add(f"sim_d5.range_seeds.{dr}.max.vs_oracle_sd", np.nanstd(v, ddof=1), f"d=5 {dr} strongest level: same, "
+            f"standard deviation over {n} training runs", srcs, f"level={STRONGEST[dr]}")
 
 
 # ── hardware ──────────────────────────────────────────────────────────────
