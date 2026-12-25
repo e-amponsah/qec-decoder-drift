@@ -400,6 +400,11 @@ def hardware(R):
             red = 1 - a["traditional_calibration_and_rl_fine_tuning"] / a["traditional_calibration"]
             for patch, v in red.items():
                 add(f"hw_rl.{patch}.rl_finetune_eps_reduction", v, f"RL-control {patch}: relative eps reduction from RL fine-tuning (adaptive MWPM)", src, "1 - eps_RL/eps_traditional")
+    f = os.path.join(H, "rl_control_hyperedge_share.csv")
+    if need(f):
+        hs, src = pd.read_csv(f), rel(f, R)
+        add("hw_rl.tesseract_prior.hyperedge_share_min", hs.hyperedge_share.min(), "RL-control: smallest share of the frequency-calibrated Tesseract prior's probability in undecomposed hyperedges", src, "over patches, bases, rounds, conditions (scripts/dem_hyperedge_share.py)")
+        add("hw_rl.tesseract_prior.hyperedge_share_max", hs.hyperedge_share.max(), "RL-control: largest share of the frequency-calibrated Tesseract prior's probability in undecomposed hyperedges", src, "over patches, bases, rounds, conditions (scripts/dem_hyperedge_share.py)")
     for n0, name in ((1e3, "willow_recovery.csv"), (1e4, "willow_recovery_n0_1e4.csv")):
         f = os.path.join(H, name)
         if not need(f):

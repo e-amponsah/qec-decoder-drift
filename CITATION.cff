@@ -5,7 +5,34 @@ type: software
 authors:
   - family-names: Amponsah
     given-names: Elliot
-    affiliation: "Quantum Computing and Assistive Technologies Lab, Kwame Nkrumah University of Science and Technology"
+    affiliation: "Quantum Computing and Assistive Technologies Lab, Department of Telecommunication Engineering, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana"
+  - family-names: Boakye
+    given-names: Godfred Manu Addo
+    affiliation: "Quantum Computing and Assistive Technologies Lab, Department of Telecommunication Engineering, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana"
+  - family-names: Boakye
+    given-names: Anthony Nana
+    affiliation: "Quantum Computing and Assistive Technologies Lab, Department of Telecommunication Engineering, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana"
+  - family-names: Ashiagbor
+    given-names: Prince Winston
+    affiliation: "Quantum Computing and Assistive Technologies Lab, Department of Telecommunication Engineering, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana"
+  - family-names: Owusu
+    given-names: Frederica Efia Birago
+    affiliation: "Quantum Computing and Assistive Technologies Lab, Department of Telecommunication Engineering, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana"
+  - family-names: Arthur
+    given-names: Juliet
+    affiliation: "Quantum Computing and Assistive Technologies Lab, Department of Telecommunication Engineering, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana"
+  - family-names: Opoku
+    given-names: Sandra
+    affiliation: "Quantum Computing and Assistive Technologies Lab, Department of Telecommunication Engineering, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana"
+  - family-names: Fosu
+    given-names: Dickson Marfo
+    affiliation: "Quantum Computing and Assistive Technologies Lab, Department of Telecommunication Engineering, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana"
+  - family-names: Agyemang
+    given-names: Justice Owusu
+    affiliation: "Quantum Computing and Assistive Technologies Lab, Department of Telecommunication Engineering, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana"
+  - family-names: Kponyo
+    given-names: Jerry John
+    affiliation: "Quantum Computing and Assistive Technologies Lab, Department of Telecommunication Engineering, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana"
 version: 0.1.0
 license: Apache-2.0
 keywords:
