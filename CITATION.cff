@@ -33,7 +33,8 @@ authors:
   - family-names: Kponyo
     given-names: Jerry John
     affiliation: "Quantum Computing and Assistive Technologies Lab, Department of Telecommunication Engineering, Kwame Nkrumah University of Science and Technology, Kumasi, Ghana"
-version: 0.1.0
+version: 1.0.0
+doi: 10.5281/zenodo.25617774
 license: Apache-2.0
 keywords:
   - quantum error correction

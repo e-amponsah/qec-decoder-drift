@@ -1,5 +1,6 @@
 # Calibration drift in learned quantum error-correction decoders
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25617774.svg)](https://doi.org/10.5281/zenodo.25617774)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 
@@ -110,7 +111,7 @@ python scripts/plot_paper_figures.py     # all figures
 
 ## Citation
 
-If you use this code, please cite it using the metadata in [`CITATION.cff`](CITATION.cff).
+If you use this code, please cite it using the metadata in [`CITATION.cff`](CITATION.cff) or the Zenodo record, [doi:10.5281/zenodo.25617774](https://doi.org/10.5281/zenodo.25617774) (all versions; v1.0.0 is [doi:10.5281/zenodo.25617775](https://doi.org/10.5281/zenodo.25617775)).
 
 ## License
 
