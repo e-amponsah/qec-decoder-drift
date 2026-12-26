@@ -59,11 +59,11 @@ def fig2(R, out):
     S = pd.read_csv(os.path.join(R, "si1000/curves/structured/d3_seeds_summary.csv"))
     C = {"frozen_mwpm": "#6E6E6E", "fixed": "#56B4E9", "range": "#D55E00", "cond_oraclefeats": "#009E73"}
     n = S.groupby("model").n.max()
-    NAMES = {"frozen_mwpm": "MWPM, frozen", "fixed": f"GNN, single noise level ({n.get('fixed', 0)} seeds)",
-             "range": f"GNN, noise-range training ({n.get('range', 0)} seeds)",
-             "cond_oraclefeats": f"GNN, conditioned on true noise ({n.get('cond_oraclefeats', 0)} seeds)"}
-    T = {"d0_global": "Global scaling", "d1_readout": "Readout", "d2_hotspot": "Hotspot qubit", "d3_bias": "Z bias",
-         "d4_gradient": "Spatial gradient", "d5_intra_run": "Within-run ramp", "d6_correlated": "Correlated pairs"}
+    NAMES = {"frozen_mwpm": "MWPM, frozen", "fixed": f"GNN, single noise level ({n.get('fixed', 0)} runs)",
+             "range": f"GNN, noise-range training ({n.get('range', 0)} runs)",
+             "cond_oraclefeats": f"GNN, conditioned on true noise ({n.get('cond_oraclefeats', 0)} runs)"}
+    T = {"d0_global": "Global scaling", "d1_readout": "Readout", "d2_hotspot": "Defective qubit", "d3_bias": "Z bias",
+         "d4_gradient": "Spatial gradient", "d5_intra_run": "Within-run ramp", "d6_correlated": "New crosstalk"}
     fig, axes = plt.subplots(2, 4, figsize=(7.2, 4.0), sharey=True)
     axes = axes.ravel()
     for ax, dr in zip(axes, T):
@@ -88,7 +88,7 @@ def fig2(R, out):
     ks = ("frozen_mwpm", "fixed", "range", "cond_oraclefeats")
     h = [Line2D([], [], color=C[k], marker=MODEL_M[k], ms=3, lw=1.6 if k == "range" else 1.1) for k in ks]
     h += [Line2D([], [], color="0.3", lw=0.6, ls=(0, (3, 2))), Patch(color="0.88")]
-    axes[7].legend(h, [NAMES[k] for k in ks] + ["MWPM with true noise", "Hardware drift event\n(Willow, samples 17-19)"],
+    axes[7].legend(h, [NAMES[k] for k in ks] + ["MWPM with true noise", "Drift event on Willow\n(experiments 17–19)"],
                    loc="center left", handlelength=1.8, borderaxespad=0)
     for ax, l in zip(axes[:7], "abcdefg"):
         letter(ax, l)
@@ -98,26 +98,38 @@ def fig2(R, out):
 
 def figS2(R, out):
     """Fig. S2, Fig. 2 at distance 5: frozen MWPM and the d=5 GNN variants against drift size, LER / oracle MWPM.
-    One training run per model, so no seed error bars; every point uses 10^6 test shots per basis."""
+    Noise-range model (x0.25-4): mean +- sd over its three training runs; every other model has one run.
+    Every point uses 10^6 test shots per basis."""
     base = os.path.join(R, "si1000/curves/structured")
-    C = {"frozen_mwpm": "#6E6E6E", "long": "#56B4E9", "range_long": "#D55E00", "cond_long_oraclefeats": "#009E73"}
+    RUNS = ("range_long", "range_long_s1", "range_long_s2")
+    C = {"frozen_mwpm": "#6E6E6E", "long": "#56B4E9", "range_long": "#D55E00", "range8_long": "#CC79A7",
+         "cond_long_oraclefeats": "#009E73"}
+    MK = dict(MODEL_M, range8_long="^")
     NAMES = {"frozen_mwpm": "MWPM, frozen", "long": "GNN, single noise level (1 run)",
-             "range_long": "GNN, noise-range training (1 run)", "cond_long_oraclefeats": "GNN, conditioned on true noise (1 run)"}
-    T = {"d0_global": "Global scaling", "d1_readout": "Readout", "d2_hotspot": "Hotspot qubit", "d3_bias": "Z bias",
-         "d4_gradient": "Spatial gradient", "d5_intra_run": "Within-run ramp", "d6_correlated": "Correlated pairs"}
+             "range_long": f"GNN, noise range ×0.25–4 ({len(RUNS)} runs)",
+             "range8_long": "GNN, noise range ×0.25–8 (1 run)",
+             "cond_long_oraclefeats": "GNN, conditioned on true noise (1 run)"}
+    T = DRIFT_T
     fig, axes = plt.subplots(2, 4, figsize=(7.2, 4.0), sharey=True)
     axes = axes.ravel()
     for ax, dr in zip(axes, T):
-        ax.axhline(1.0, color="0.3", lw=0.6, ls=(0, (3, 2)))
-        for tag in ("long", "cond_long_oraclefeats", "range_long"):
+        def rd(tag):
             d = pd.read_csv(os.path.join(base, f"d5_{dr}_{tag}.csv"))
-            if dr == "d0_global":
-                d = d[d.level >= 1.0]
-            series = [("gnn", tag)] + ([("mwpm", "frozen_mwpm")] if tag == "long" else [])
-            for dec, m in series:
-                s = d[d.decoder == dec].sort_values("level")
-                ax.plot(s.weight_shift, s.ratio_vs_oracle, "-" + MODEL_M[m], color=C[m], ms=2.8,
-                        lw=1.6 if m == "range_long" else 1.1, zorder=3 if m == "range_long" else 2)
+            return d[d.level >= 1.0] if dr == "d0_global" else d
+        ax.axhline(1.0, color="0.3", lw=0.6, ls=(0, (3, 2)))
+        d = rd("long")
+        for dec, m in (("mwpm", "frozen_mwpm"), ("gnn", "long")):
+            t = d[d.decoder == dec].sort_values("level")
+            ax.plot(t.weight_shift, t.ratio_vs_oracle, "-" + MK[m], color=C[m], ms=2.8, lw=1.1, zorder=2)
+        for tag in ("cond_long_oraclefeats", "range8_long"):
+            t = rd(tag); t = t[t.decoder == "gnn"].sort_values("level")
+            ax.plot(t.weight_shift, t.ratio_vs_oracle, "-" + MK[tag], color=C[tag], ms=2.8, lw=1.1, zorder=2,
+                    mfc="white" if tag == "range8_long" else C[tag])
+        rr = pd.concat([rd(t).assign(run=t) for t in RUNS])
+        rr = rr[rr.decoder == "gnn"].groupby("level").agg(x=("weight_shift", "first"), m=("ratio_vs_oracle", "mean"),
+                                                          sd=("ratio_vs_oracle", "std")).reset_index()
+        ax.errorbar(rr.x, rr.m, yerr=rr.sd, fmt="-" + MK["range_long"], color=C["range_long"], ms=2.8, lw=1.6,
+                    elinewidth=0.8, capsize=1.5, zorder=3)
         ax.set_title(T[dr]); ax.margins(x=0.05)
         x0, x1 = ax.get_xlim()
         if x1 > HW_EVENT_SHIFT[0]:
@@ -127,10 +139,11 @@ def figS2(R, out):
         ax.set_ylabel("LER / oracle MWPM")
     fig.supxlabel("Matching-weight shift", fontsize=9, y=0.01)
     axes[7].axis("off")
-    ks = ("frozen_mwpm", "long", "range_long", "cond_long_oraclefeats")
-    h = [Line2D([], [], color=C[k], marker=MODEL_M[k], ms=3, lw=1.6 if k == "range_long" else 1.1) for k in ks]
+    ks = ("frozen_mwpm", "long", "range_long", "range8_long", "cond_long_oraclefeats")
+    h = [Line2D([], [], color=C[k], marker=MK[k], ms=3, lw=1.6 if k == "range_long" else 1.1,
+                mfc="white" if k == "range8_long" else C[k]) for k in ks]
     h += [Line2D([], [], color="0.3", lw=0.6, ls=(0, (3, 2))), Patch(color="0.88")]
-    axes[7].legend(h, [NAMES[k] for k in ks] + ["MWPM with true noise", "Hardware drift event\n(Willow, samples 17-19)"],
+    axes[7].legend(h, [NAMES[k] for k in ks] + ["MWPM with true noise", "Drift event on Willow\n(experiments 17–19)"],
                    loc="center left", handlelength=1.8, borderaxespad=0)
     for ax, l in zip(axes[:7], "abcdefg"):
         letter(ax, l)
@@ -153,9 +166,9 @@ def fig5(R, out):
     sh = pd.read_csv(os.path.join(R, "hardware/willow_set1_v2_shift.csv"))
     sh = sh.groupby(["patch", "group"])[["weight_shift", "weight_shift_floor"]].mean().reset_index()
     sh["s"] = sh.group.str[-2:].astype(int)
-    DEC = [("si1000", "MWPM, SI1000 prior", "#B0B0B0"), ("adaptive_frozen", "MWPM, calibrated once (sample 5)", "#56B4E9"),
-           ("adaptive_recal", "MWPM, recalibrated each sample", "#0072B2"),
-           ("adaptive_corr_recal", "Correlated MWPM, recalibrated", "#009E73"),
+    DEC = [("si1000", "MWPM, SI1000 prior", "#B0B0B0"), ("adaptive_frozen", "MWPM, calibrated once (experiment 05)", "#56B4E9"),
+           ("adaptive_recal", "MWPM, recalibrated on each experiment", "#0072B2"),
+           ("adaptive_corr_recal", "Correlated MWPM, recalibrated on each experiment", "#009E73"),
            ("google:harmony_decoder_with_rl_optimized_prior", "Harmony ensemble, RL prior (Google)", "#CC79A7")]
     DM = {"si1000": "v", "adaptive_frozen": "s", "adaptive_recal": "P", "adaptive_corr_recal": "D",
           "google:harmony_decoder_with_rl_optimized_prior": "*"}
@@ -175,7 +188,7 @@ def fig5(R, out):
     fl = sh[sh.s > 5].weight_shift_floor.max()
     ax.axhline(fl, color="0.4", lw=0.7, ls=(0, (3, 2)))
     ax.text(9, fl - 0.005, "estimation-noise floor", fontsize=7, color="0.35", va="top")
-    ax.set_title("Drift size vs sample 5"); ax.set_ylabel("Matching-weight shift")
+    ax.set_title("Drift size relative to experiment 05"); ax.set_ylabel("Matching-weight shift")
     ax.set_xticks([5, 8, 11, 14, 17, 20]); ax.set_ylim(0, None); ax.margins(x=0.03); ax.legend(loc="upper left")
     for a in axes:
         a.set_xlabel("Experiment (time order)")
@@ -207,9 +220,9 @@ def fig6(R, out):
             for _, t in sub.groupby(["basis", "rounds"]):
                 t = t.sort_values("n_cal"); ax.plot(np.where(t.n_cal == 0, X0, t.n_cal), t.rel, color=c, lw=0.5, alpha=0.35)
             mm = sub.groupby("n_cal").rel.mean().reset_index()
-            ax.plot(np.where(mm.n_cal == 0, X0, mm.n_cal), mm.rel, "-" + SM[g], color=c, lw=1.5, ms=3, label=f"Sample {g[-2:]}")
+            ax.plot(np.where(mm.n_cal == 0, X0, mm.n_cal), mm.rel, "-" + SM[g], color=c, lw=1.5, ms=3, label=f"Experiment {g[-2:]}")
         ax.set_xscale("log"); ax.set_xticks([X0, 100, 1000, 10000, 25000]); ax.set_xticklabels(["0", "100", "1k", "10k", "25k"])
-        ax.minorticks_off(); ax.set_title(ttl); ax.set_xlabel("Calibration shots from the drifted sample")
+        ax.minorticks_off(); ax.set_title(ttl); ax.set_xlabel("Calibration shots from the drifted experiment")
     axes[0].set_ylabel("LER / fully recalibrated LER"); axes[0].legend(loc="upper right")
     fig.tight_layout(w_pad=1.2)
     for a, l in zip(axes, "ab"):
@@ -266,15 +279,15 @@ def fig8(R, out):
         rr = p.div(p["adaptive_recal"], axis=0); s = rr.index.str[-2:].astype(int)
         ax.axvspan(*EVENT, color="0.92", lw=0, zorder=0); ax.axhline(1.0, color="0.3", lw=0.6, ls=(0, (3, 2)))
         for k, lab, col, ls, mk in ((f"gnn_sim_{noise}", "GNN, simulation only", "#B0B0B0", "-", "^"),
-                                    (f"gnn_ft_frozen_{noise}", "GNN, fine-tuned once (sample 5)", "#D55E00", "-", "o"),
-                                    (f"gnn_ft_recal_{noise}", "GNN, re-fine-tuned each sample", "#D55E00", (0, (3, 1.5)), "v"),
-                                    ("adaptive_frozen", "MWPM, calibrated once (sample 5)", "#0072B2", "-", "s"),
-                                    ("adaptive_corr_recal", "Correlated MWPM, recalibrated each sample", "#009E73", "-", "D")):
+                                    (f"gnn_ft_frozen_{noise}", "GNN, fine-tuned once (experiment 05)", "#D55E00", "-", "o"),
+                                    (f"gnn_ft_recal_{noise}", "GNN, re-fine-tuned on each experiment", "#D55E00", (0, (3, 1.5)), "v"),
+                                    ("adaptive_frozen", "MWPM, calibrated once (experiment 05)", "#0072B2", "-", "s"),
+                                    ("adaptive_corr_recal", "Correlated MWPM, recalibrated on each experiment", "#009E73", "-", "D")):
             ax.plot(s, rr[k], color=col, ls=ls, marker=mk, ms=2.5, lw=1.3, label=lab)
         ax.set_title(ttl); ax.set_xticks([5, 8, 11, 14, 17, 20]); ax.set_xlabel("Experiment (time order)"); ax.margins(x=0.03)
     axes[0].set_ylabel("LER / recalibrated MWPM")
     h, l = axes[0].get_legend_handles_labels()
-    fig.legend(h + [Line2D([], [], color="0.3", lw=0.6, ls=(0, (3, 2)))], l + ["MWPM, recalibrated each sample"],
+    fig.legend(h + [Line2D([], [], color="0.3", lw=0.6, ls=(0, (3, 2)))], l + ["MWPM, recalibrated on each experiment"],
                loc="lower center", ncol=3, bbox_to_anchor=(0.5, -0.01), handlelength=2.0)
     fig.tight_layout(rect=(0, 0.13, 1, 1), w_pad=1.2)
     for a, lt in zip(axes, "ab"):
@@ -288,12 +301,12 @@ def figS1(R, out):
     S = pd.read_csv(os.path.join(R, "si1000/curves/structured/d3_seeds_summary.csv"))
     n = S.groupby("model").n.max()
     M = [("frozen_mwpm", "#6E6E6E", "-", "MWPM, frozen"),
-         ("fixed", "#56B4E9", "-", f"GNN, single noise level ({n.get('fixed', 0)} seeds)"),
-         ("range", "#D55E00", "-", f"GNN, noise-range training ({n.get('range', 0)} seeds)"),
-         ("tfm_fixed", "#56B4E9", (0, (3, 1.5)), f"Transformer, single noise level ({n.get('tfm_fixed', 0)} seeds)"),
-         ("tfm_range", "#D55E00", (0, (3, 1.5)), f"Transformer, noise-range training ({n.get('tfm_range', 0)} seeds)")]
-    T = {"d0_global": "Global scaling", "d1_readout": "Readout", "d2_hotspot": "Hotspot qubit", "d3_bias": "Z bias",
-         "d4_gradient": "Spatial gradient", "d5_intra_run": "Within-run ramp", "d6_correlated": "Correlated pairs"}
+         ("fixed", "#56B4E9", "-", f"GNN, single noise level ({n.get('fixed', 0)} runs)"),
+         ("range", "#D55E00", "-", f"GNN, noise-range training ({n.get('range', 0)} runs)"),
+         ("tfm_fixed", "#56B4E9", (0, (3, 1.5)), f"Transformer, single noise level ({n.get('tfm_fixed', 0)} runs)"),
+         ("tfm_range", "#D55E00", (0, (3, 1.5)), f"Transformer, noise-range training ({n.get('tfm_range', 0)} runs)")]
+    T = {"d0_global": "Global scaling", "d1_readout": "Readout", "d2_hotspot": "Defective qubit", "d3_bias": "Z bias",
+         "d4_gradient": "Spatial gradient", "d5_intra_run": "Within-run ramp", "d6_correlated": "New crosstalk"}
     fig, axes = plt.subplots(2, 4, figsize=(7.2, 4.0), sharey=True)
     axes = axes.ravel()
     for ax, dr in zip(axes, T):
@@ -329,8 +342,8 @@ DRIFT_M = {"d0_global": "o", "d1_readout": "s", "d2_hotspot": "^", "d3_bias": "v
            "d5_intra_run": "P", "d6_correlated": "X"}
 DRIFT_LS = {"d0_global": "-", "d1_readout": (0, (4, 1.5)), "d2_hotspot": (0, (1, 1)), "d3_bias": (0, (4, 1, 1, 1)),
             "d4_gradient": (0, (2, 1)), "d5_intra_run": (0, (6, 2)), "d6_correlated": (0, (3, 1, 1, 1, 1, 1))}
-DRIFT_T = {"d0_global": "Global scaling", "d1_readout": "Readout", "d2_hotspot": "Hotspot qubit", "d3_bias": "Z bias",
-           "d4_gradient": "Spatial gradient", "d5_intra_run": "Within-run ramp", "d6_correlated": "Correlated pairs"}
+DRIFT_T = {"d0_global": "Global scaling", "d1_readout": "Readout", "d2_hotspot": "Defective qubit", "d3_bias": "Z bias",
+           "d4_gradient": "Spatial gradient", "d5_intra_run": "Within-run ramp", "d6_correlated": "New crosstalk"}
 
 
 FIG1_LEVELS = {"d0_global": 3, "d1_readout": 5, "d2_hotspot": 10, "d3_bias": 10, "d4_gradient": 0.8,
@@ -490,66 +503,77 @@ def fig3(R, out, n0=1000.0):
 
 def fig4(R, out, N_adapt=10000, n0=1000.0):
     """How much calibration information each decoder can use (d = 3): LER / oracle MWPM against drift size for
-    frozen MWPM, adaptive MWPM recalibrated from N_adapt shots (median over repeats), the range-trained GNN and
-    the noise-conditioned GNN given training-level, estimated (calibration probe, if run) or true edge features.
-    GNN curves: mean +- sd over seeds."""
+    frozen MWPM, adaptive MWPM recalibrated from N_adapt shots (median over calibration sets), the range-trained
+    GNN and the noise-conditioned GNN given training-device, estimated (calibration probe, largest N) or true edge
+    features. GNN points: mean over training runs, error bars = sd over runs (often smaller than the marker)."""
     S = pd.read_csv(os.path.join(R, "si1000/curves/structured/d3_seeds_summary.csv"))
     P = os.path.join(R, "si1000/curves/calibration_probe")
     drifts = ("d1_readout", "d2_hotspot", "d0_global", "d6_correlated")
     n = S.groupby("model").n.max()
+    G = "#009E73"
+    # (key, colour, linestyle, marker, filled, linewidth, zorder)
+    STY = {"frozen": ("#6E6E6E", "-", "s", True, 1.1, 2), "recal": ("#0072B2", "-", "P", True, 1.1, 2),
+           "range": ("#D55E00", "-", "o", True, 2.6, 1), "cond": (G, (0, (4, 2)), "D", False, 1.1, 4),
+           "probe": (G, (0, (1, 1.2)), "^", False, 1.1, 4), "cond_oraclefeats": (G, "-", "D", True, 1.4, 5)}
+
+    def draw(ax, x, y, k, yerr=None):
+        c, ls, mk, fill, lw, z = STY[k]
+        kw = dict(color=c, ls=ls, marker=mk, ms=3.2, lw=lw, zorder=z, mfc=c if fill else "white", mew=0.9)
+        if k == "range":
+            kw.update(alpha=0.45, ms=4.5)
+        if yerr is None:
+            ax.plot(x, y, **kw)
+        else:
+            ax.errorbar(x, y, yerr=yerr, elinewidth=0.7, capsize=1.3, **kw)
+
     probe_n = {}
-    fig, axes = plt.subplots(1, 4, figsize=(7.2, 2.5), sharey=True)
+    fig, axes = plt.subplots(1, 4, figsize=(7.2, 2.9), sharey=True)
     for ax, dr in zip(axes, drifts):
         g = S[S.drift == dr]
         if dr == "d0_global":
             g = g[g.level >= 1.0]
-        ax.axhline(1.0, color="0.3", lw=0.6, ls=(0, (3, 2)))
+        ax.axhline(1.0, color="0.3", lw=0.6, ls=(0, (3, 2)), zorder=0)
         s = g[g.model == "frozen_mwpm"].sort_values("level")
-        ax.plot(s["shift"], s.vs_oracle_mean, "-" + MODEL_M["frozen_mwpm"], color="#6E6E6E", ms=2.5, lw=1.1)
+        draw(ax, s["shift"], s.vs_oracle_mean, "frozen")
         r = pd.read_csv(os.path.join(R, f"si1000/curves/recovery/d3_{dr}.csv"))
         r = r[(r.n0 == n0) & (r.N == N_adapt)]
         if dr == "d0_global":
             r = r[r.level >= 1.0]
         a = r.groupby(["level", "weight_shift"]).agg(med=("ler_adaptive", "median"), orc=("ler_oracle", "first"))
         a = a.reset_index().sort_values("level")
-        ax.plot(a.weight_shift, a.med / a.orc, "-" + MODEL_M["adaptive_mwpm"], color="#0072B2", ms=2.5, lw=1.1)
-        for m, c, ls in (("range", "#D55E00", "-"), ("cond", "#009E73", (0, (3, 1.5))),
-                         ("cond_oraclefeats", "#009E73", "-")):
+        draw(ax, a.weight_shift, a.med / a.orc, "recal")
+        for m in ("range", "cond", "cond_oraclefeats"):
             s = g[g.model == m].sort_values("level")
-            ax.errorbar(s["shift"], s.vs_oracle_mean, yerr=s.vs_oracle_sd.fillna(0), fmt=MODEL_M[m], ls=ls, color=c,
-                        ms=2.5, lw=1.2, elinewidth=0.7, capsize=1.3)
+            draw(ax, s["shift"], s.vs_oracle_mean, m, yerr=None if m == "range" else s.vs_oracle_sd.fillna(0))
         files = sorted(f for f in (os.listdir(P) if os.path.isdir(P) else [])
-                       if f.startswith(f"d3_{dr}_cond") and f.endswith(".csv")
-                       and not f.endswith("_curve.csv"))
+                       if f.startswith(f"d3_{dr}_cond") and f.endswith(".csv") and not f.endswith("_curve.csv"))
         if files:
             pr = pd.concat([pd.read_csv(os.path.join(P, f)).assign(src=f) for f in files])
             pr = pr[(pr.decoder == "gnn_adaptive") & (pr.N == pr.N.max())]
             if dr == "d0_global":
                 pr = pr[pr.level >= 1.0]
             q = pr.groupby(["level", "weight_shift"]).ratio_vs_oracle.agg(["mean", "std"]).reset_index()
-            ax.errorbar(q.weight_shift, q["mean"], yerr=q["std"].fillna(0), fmt="^", ls=(0, (1, 1)),
-                        color="#009E73", ms=3, lw=1.0, elinewidth=0.7, capsize=1.3, mfc="white")
+            draw(ax, q.weight_shift, q["mean"], "probe", yerr=q["std"].fillna(0))
             probe_n[dr] = (len(files), int(pr.N.max()))
         ax.set_title(DRIFT_T[dr]); ax.set_xlabel("Matching-weight shift"); ax.margins(x=0.05)
     axes[0].set_ylabel("LER / oracle MWPM")
-    labs = ["MWPM, frozen", f"MWPM, recalibrated from {N_adapt:,} shots",
-            f"GNN, noise-range training ({n.get('range', 0)} seeds)",
-            f"GNN, conditioned, training-level features ({n.get('cond', 0)} seeds)",
-            f"GNN, conditioned, true features ({n.get('cond_oraclefeats', 0)} seeds)"]
-    h = [Line2D([], [], color="#6E6E6E", marker=MODEL_M["frozen_mwpm"], ms=3, lw=1.1),
-         Line2D([], [], color="#0072B2", marker=MODEL_M["adaptive_mwpm"], ms=3, lw=1.1),
-         Line2D([], [], color="#D55E00", marker=MODEL_M["range"], ms=3, lw=1.2),
-         Line2D([], [], color="#009E73", marker=MODEL_M["cond"], ms=3, lw=1.2, ls=(0, (3, 1.5))),
-         Line2D([], [], color="#009E73", marker=MODEL_M["cond_oraclefeats"], ms=3, lw=1.2)]
+
+    def hd(k):
+        c, ls, mk, fill, lw, _ = STY[k]
+        return Line2D([], [], color=c, ls=ls, marker=mk, ms=4.5 if k == "range" else 3.2, lw=lw,
+                      mfc=c if fill else "white", mew=0.9, alpha=0.45 if k == "range" else 1)
+    h = [hd("frozen"), hd("recal"), Line2D([], [], color="0.3", lw=0.6, ls=(0, (3, 2))), hd("range"), hd("cond")]
+    labs = ["MWPM, frozen", f"MWPM, recalibrated from {N_adapt:,} shots", "MWPM with true noise (oracle)",
+            f"GNN, noise-range training ({n.get('range', 0)} runs)",
+            f"Conditioned GNN, training-device features ({n.get('cond', 0)} runs)"]
     if probe_n:
         k, Np = next(iter(probe_n.values()))
-        h.append(Line2D([], [], color="#009E73", marker="^", mfc="white", ms=3, lw=1.0, ls=(0, (1, 1))))
-        labs.append(f"GNN, conditioned, features estimated from {Np:,} shots ({k} seeds)")
-    h.append(Line2D([], [], color="0.3", lw=0.6, ls=(0, (3, 2)))); labs.append("MWPM with true noise")
-    fig.legend(h, labs, loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.02), handlelength=2.0, columnspacing=1.5)
-    fig.tight_layout(rect=(0, 0.2 if probe_n else 0.16, 1, 1), w_pad=0.8)
-    for a, lt in zip(axes, "abcd"):
-        letter(a, lt, dx=-0.2 if lt == "a" else -0.1)
+        h.append(hd("probe")); labs.append(f"Conditioned GNN, features from {Np:,} shots ({k} runs)")
+    h.append(hd("cond_oraclefeats")); labs.append(f"Conditioned GNN, true features ({n.get('cond_oraclefeats', 0)} runs)")
+    fig.legend(h, labs, loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.01), handlelength=2.6, columnspacing=2.0)
+    fig.tight_layout(rect=(0, 0.25, 1, 1), w_pad=0.8)
+    for a_, lt in zip(axes, "abcd"):
+        letter(a_, lt, dx=-0.2 if lt == "a" else -0.1)
     fig.savefig(out); plt.close(fig)
 
 
